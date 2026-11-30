@@ -107,6 +107,15 @@ export function createDiscordAdapter(botToken: string): MailAdapter {
           notes.push(`_(${skipped} attachment${skipped === 1 ? "" : "s"} over the size or count limit, discarded)_`);
         }
 
+        // Unshifted rather than pushed: notes are appended before the
+        // message is capped, so the last line is the first to be truncated
+        // away, and this is the one worth keeping. The URL is ours (a fixed
+        // path plus two base64url tokens), so unlike everything else
+        // spliced into this message it needs no escaping.
+        if (mail.webviewUrl) {
+          notes.unshift(`[View full email](${mail.webviewUrl})`);
+        }
+
         // Assemble and cap exactly once, with every note already included.
         // Appending after the cap check could push the message back over
         // Discord's limit and fail the whole delivery.

@@ -97,6 +97,13 @@ export function createSlackAdapter(botToken: string): MailAdapter {
           notes.push(`(${skipped} attachment${skipped === 1 ? "" : "s"} too large, discarded)`);
         }
 
+        // Appended after the escape below rather than here, since Slack's
+        // own <url|label> syntax is built from the same angle brackets
+        // slackEscape exists to neutralize.
+        if (mail.webviewUrl) {
+          notes.unshift(`<${mail.webviewUrl}|View full email>`);
+        }
+
         let content = slackEscape(`${header}\n${bodyText}`);
         if (notes.length > 0) {
           content += `\n\n${notes.join("\n")}`;

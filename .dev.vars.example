@@ -32,6 +32,12 @@ TELEGRAM_WEBHOOK_SECRET=
 SLACK_BOT_TOKEN=
 SLACK_SIGNING_SECRET=
 
+# Optional. The public origin of this Worker ("https://mail.example.com"),
+# used to build the "View full email" links /webview turns on. Leave blank
+# and that feature can't be switched on at all, which also means nothing is
+# ever stored. See docs/configuration.md.
+PUBLIC_URL=
+
 # Optional. Defaults to 5 if unset. See docs/configuration.md for everything
 # else that can be tuned this way.
 MAX_ACTIVE_ADDRESSES=

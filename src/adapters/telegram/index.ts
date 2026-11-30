@@ -87,6 +87,12 @@ export function createTelegramAdapter(botToken: string): MailAdapter {
           notes.push(`(${skipped} attachment${skipped === 1 ? "" : "s"} too large, discarded)`);
         }
 
+        // First, so the cap below takes a discarded-attachment note before
+        // it takes the link.
+        if (mail.webviewUrl) {
+          notes.unshift(`View full email: ${mail.webviewUrl}`);
+        }
+
         let content = `${header}\n${bodyText}`;
         if (notes.length > 0) {
           content += `\n\n${notes.join("\n")}`;

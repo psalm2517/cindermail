@@ -99,6 +99,7 @@ Replies are ephemeral: only the person who ran the command sees them.
 | `/note <address/id> [note]` | Labels an address. Blank clears it. | 15 per 60s |
 | `/torch <address/id\|all>` | Revokes an address. `all` asks you to confirm with a button, then revokes every active address. | 15 per 60s |
 | `/remind [enabled]` | Expiry reminder DMs. Blank shows the setting. | 15 per 60s |
+| `/webview [enabled]` | A View full email link with each message. Blank shows the setting. | 15 per 60s |
 
 `/list` shows a short 5-digit id next to each address (`#48213`). `/extend`, `/note`, and `/torch` all accept that id there too: just the digits, no `#`.
 
@@ -151,3 +152,20 @@ It rides the daily cleanup cron, so it lands 24 to 48 hours ahead rather than ex
 `/extend` re-arms the reminder against the new expiry.
 
 Defaults are configurable, see [configuration.md](configuration.md).
+
+## Webview links
+
+Off by default, and off entirely unless the deployment set `PUBLIC_URL`.
+
+```
+/webview enabled: true      also send a "View full email" link with each message
+/webview enabled: false     stop, and delete anything still stored
+/webview                    current setting
+```
+
+The link opens a page showing the full email, which is useful when a body was
+truncated to fit a message or the mail was all images. The copy behind it is
+encrypted with a key that exists only in the link's `#fragment`, so the server
+can't read it, and it's deleted 7 days after the mail arrived. Scripts and
+remote images are blocked on the page, so opening one tells the sender
+nothing. [Full detail in configuration.md](configuration.md#the-webview).

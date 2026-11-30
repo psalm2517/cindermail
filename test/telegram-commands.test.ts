@@ -121,6 +121,26 @@ test("/remind reports status when no argument is given, and toggles otherwise", 
   assert.match(telegramReplyText(await run(db, user, "/remind")), /are on/);
 });
 
+test("/webview toggles the preference and refuses without a public URL", async () => {
+  const { db } = testDb();
+  const linkable = buildCommandConfig({ PUBLIC_URL: "https://mail.example.com" });
+  const user = freshUser();
+  assert.match(telegramReplyText(await handleUpdate(telegramUpdate(user, "/webview"), db, createFn, linkable)), /are off/);
+  assert.match(
+    telegramReplyText(await handleUpdate(telegramUpdate(user, "/webview on"), db, createFn, linkable)),
+    /links on/
+  );
+  assert.match(
+    telegramReplyText(await handleUpdate(telegramUpdate(user, "/webview off"), db, createFn, linkable)),
+    /links off/
+  );
+  // config (no PUBLIC_URL) is a deployment that cannot build links.
+  assert.match(
+    telegramReplyText(await handleUpdate(telegramUpdate(user, "/webview on"), db, createFn, config)),
+    /PUBLIC_URL/
+  );
+});
+
 test("group chats are refused without touching any address data", async () => {
   const { db } = testDb();
   const update = telegramUpdate("1", "/new", "group", -100);

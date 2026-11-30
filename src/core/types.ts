@@ -17,6 +17,10 @@ export interface ParsedMail {
   text: string;
   html?: string;
   attachments: ParsedMailAttachment[];
+  // Set only when the owner turned the webview on and the body was sealed
+  // and stored successfully. Adapters append it as a "View full email" line;
+  // absent means they render exactly what they always did.
+  webviewUrl?: string;
 }
 
 export interface DeliveryResult {

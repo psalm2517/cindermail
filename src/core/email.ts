@@ -1,8 +1,14 @@
 import PostalMime, { type RawEmail } from "postal-mime";
-import { getAddress, incrementReceivedCounter } from "./db.ts";
+import { getAddress, getWebviewPreference, incrementReceivedCounter, storeWebviewMessage } from "./db.ts";
 import type { Dispatcher } from "./dispatch.ts";
 import type { SqlExecutor } from "./storage.ts";
 import type { OwnerRef, ParsedMail } from "./types.ts";
+import {
+  MAX_WEBVIEW_BYTES,
+  sealWebviewPayload,
+  WEBVIEW_RETENTION_SECONDS,
+  webviewLink,
+} from "./webview.ts";
 
 // Deliberately not Cloudflare's ForwardableEmailMessage: postal-mime accepts
 // every raw format either mode hands it (a ReadableStream from Email Routing,
@@ -29,10 +35,57 @@ function safeFilename(name: string | null | undefined): string {
   return cleaned === "" ? "attachment" : cleaned;
 }
 
+// Present only when the deployment set PUBLIC_URL, since a link needs a
+// hostname to point at and the email() handler has no incoming request to
+// infer one from. Absent means no webview anywhere on this deployment, no
+// matter what anyone has turned on.
+export interface WebviewContext {
+  baseUrl: string;
+}
+
+// Seals the body and stores it, returning the link to put in the chat
+// message. Everything here is best effort: the mail is already accepted and
+// about to be delivered, so a webview that can't be stored (a database
+// predating migration 0009, a body over the cap) costs the link and nothing
+// else.
+async function prepareWebviewLink(
+  db: SqlExecutor,
+  owner: OwnerRef,
+  mail: ParsedMail,
+  webview: WebviewContext
+): Promise<string | undefined> {
+  try {
+    if (!(await getWebviewPreference(db, owner))) {
+      return undefined;
+    }
+    const payload = {
+      from: mail.from,
+      to: mail.to,
+      subject: mail.subject,
+      text: mail.text,
+      html: mail.html,
+    };
+    // Measured on what actually gets stored rather than on the raw message,
+    // since the parts dropped here (attachments) are the big ones.
+    if (new TextEncoder().encode(JSON.stringify(payload)).byteLength > MAX_WEBVIEW_BYTES) {
+      return undefined;
+    }
+    const sealed = await sealWebviewPayload(payload);
+    await storeWebviewMessage(db, owner, sealed.id, sealed, WEBVIEW_RETENTION_SECONDS);
+    return webviewLink(webview.baseUrl, sealed);
+  } catch (err) {
+    // Never the message content or the owner id, same as every other log
+    // in this file.
+    console.warn(`webview link skipped: ${err instanceof Error ? err.message : String(err)}`);
+    return undefined;
+  }
+}
+
 export async function handleInboundEmail(
   message: InboundMessage,
   db: SqlExecutor,
-  dispatcher: Dispatcher
+  dispatcher: Dispatcher,
+  webview?: WebviewContext
 ): Promise<void> {
   const recipient = message.to.toLowerCase();
   const row = await getAddress(db, recipient);
@@ -63,6 +116,10 @@ export async function handleInboundEmail(
       content: a.content as ArrayBuffer,
     })),
   };
+
+  if (webview) {
+    mail.webviewUrl = await prepareWebviewLink(db, owner, mail, webview);
+  }
 
   const result = await dispatcher.deliverMail(owner, mail);
 

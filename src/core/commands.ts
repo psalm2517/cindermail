@@ -57,6 +57,15 @@ export function describeExpiry(expiry: Expiry): string {
 
 export const BAD_EXPIRY_MESSAGE = `\`expiry\` must be a whole number of days between 0 and ${MAX_EXPIRY_DAYS}. Use 0 for permanent.`;
 
+// Shared by every adapter's /webview so the one sentence that describes
+// what opting in actually stores is written once.
+export const WEBVIEW_STORAGE_NOTE = "Encrypted, deleted after 7 days.";
+
+// Someone switching this on when the deployment can't build links would
+// otherwise see it succeed and then never get a link.
+export const WEBVIEW_UNAVAILABLE_MESSAGE =
+  "This deployment has no PUBLIC_URL set, so webview links can't be built. Whoever runs it has to set one first.";
+
 const SHORT_ID_PATTERN = /^\d{5}$/;
 
 // /note, /extend, and /torch all accept either the full address or its

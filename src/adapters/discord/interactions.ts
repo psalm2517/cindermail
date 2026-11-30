@@ -2,11 +2,14 @@ import {
   countActiveAddresses,
   getAddress,
   extendAddress,
+  deleteWebviewMessagesForOwner,
   getExpiryReminderPreference,
+  getWebviewPreference,
   listActiveAddresses,
   revokeAddress,
   setAddressNote,
   setExpiryReminderPreference,
+  setWebviewPreference,
 } from "../../core/db.ts";
 import { checkAndIncrement } from "../../core/ratelimit.ts";
 import type { SqlExecutor } from "../../core/storage.ts";
@@ -25,6 +28,8 @@ import {
   TORCH_ALL_CANCEL,
   TORCH_ALL_KEYWORD,
   torchAllConfirmValue,
+  WEBVIEW_STORAGE_NOTE,
+  WEBVIEW_UNAVAILABLE_MESSAGE,
 } from "../../core/commands.ts";
 
 export type { CreateAddressFn } from "../../core/commands.ts";
@@ -161,6 +166,8 @@ export async function handleInteraction(
       return handleTorch(db, owner, getAddressOption(interaction));
     case "remind":
       return handleRemind(db, owner, getBooleanOption(interaction, "enabled"));
+    case "webview":
+      return handleWebview(db, owner, config, getBooleanOption(interaction, "enabled"));
     default:
       return ephemeralReply("Unknown command.");
   }
@@ -327,6 +334,42 @@ async function handleTorch(db: SqlExecutor, owner: OwnerRef, addressOrId: string
     return ephemeralReply("Not found or not yours.");
   }
   return ephemeralReply(`Torched \`${address}\`.`);
+}
+
+// Same omitted-`enabled` behaviour as /remind below. Turning it off also
+// deletes whatever is still stored, so the command is the retraction as
+// well as the switch.
+async function handleWebview(
+  db: SqlExecutor,
+  owner: OwnerRef,
+  config: CommandConfig,
+  enabled: boolean | undefined
+) {
+  if (enabled === undefined) {
+    const current = await getWebviewPreference(db, owner);
+    return ephemeralReply(
+      current
+        ? "Webview links are **on**. `/webview enabled: false` turns them off and deletes anything still stored."
+        : "Webview links are **off**. `/webview enabled: true` turns them on."
+    );
+  }
+
+  if (enabled && !config.webviewAvailable) {
+    return ephemeralReply(WEBVIEW_UNAVAILABLE_MESSAGE);
+  }
+
+  await setWebviewPreference(db, owner, enabled);
+  if (!enabled) {
+    const deleted = await deleteWebviewMessagesForOwner(db, owner);
+    return ephemeralReply(
+      deleted > 0
+        ? `Webview links **off**. ${deleted} stored cop${deleted === 1 ? "y" : "ies"} deleted.`
+        : "Webview links **off**. Nothing was stored."
+    );
+  }
+  return ephemeralReply(
+    `Webview links **on**. Each email gets a **View full email** link. ${WEBVIEW_STORAGE_NOTE}`
+  );
 }
 
 // Omitting `enabled` reports the current setting instead of toggling, so

@@ -1,6 +1,6 @@
 import { listActiveAddressesWithReceiverData } from "../../core/db.ts";
 import type { Dispatcher } from "../../core/dispatch.ts";
-import { handleInboundEmail } from "../../core/email.ts";
+import { handleInboundEmail, type WebviewContext } from "../../core/email.ts";
 import type { SqlExecutor } from "../../core/storage.ts";
 import { deleteMessage, fetchSource, getToken, listMessages } from "./client.ts";
 import type { MailtmReceiverData } from "./address.ts";
@@ -36,7 +36,11 @@ function shuffle<T>(items: T[]): T[] {
 // tracking seen state, each message is deleted from mail.tm right after
 // it's been handed to the core, keeping every future poll's list small and
 // made only of genuinely unprocessed mail.
-export async function pollOnce(db: SqlExecutor, dispatcher: Dispatcher): Promise<void> {
+export async function pollOnce(
+  db: SqlExecutor,
+  dispatcher: Dispatcher,
+  webview?: WebviewContext
+): Promise<void> {
   // Shuffled: one run that dies partway (CPU/memory limit) would otherwise
   // always die at the same mailbox and never reach the ones after it.
   const addresses = shuffle(await listActiveAddressesWithReceiverData(db));
@@ -69,7 +73,7 @@ export async function pollOnce(db: SqlExecutor, dispatcher: Dispatcher): Promise
           continue;
         }
         try {
-          await handleInboundEmail({ to: row.address, from: "unknown", raw }, db, dispatcher);
+          await handleInboundEmail({ to: row.address, from: "unknown", raw }, db, dispatcher, webview);
         } catch (err) {
           console.error(`mail.tm message dropped: ${err instanceof Error ? err.message : String(err)}`);
         }

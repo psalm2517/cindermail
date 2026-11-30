@@ -238,6 +238,7 @@ test("schema.sql matches the migration chain", () => {
     "0006_add_note.sql",
     "0007_add_expiry_reminders.sql",
     "0008_add_short_id.sql",
+    "0009_add_webview.sql",
   ]) {
     upgraded.exec(migrationFile(name));
   }
@@ -247,7 +248,7 @@ test("schema.sql matches the migration chain", () => {
       .map((c) => `${c.name}:${c.type}:${c.notnull}:${c.dflt_value}`)
       .sort();
 
-  for (const table of ["addresses", "rate_limits", "counters", "owner_preferences"]) {
+  for (const table of ["addresses", "rate_limits", "counters", "owner_preferences", "webview_messages"]) {
     assert.deepEqual(columns(upgraded, table), columns(fresh, table), `${table} differs`);
   }
   assert.deepEqual(upgraded.prepare("SELECT * FROM counters").all(), fresh.prepare("SELECT * FROM counters").all());

@@ -2,11 +2,14 @@ import {
   countActiveAddresses,
   getAddress,
   extendAddress,
+  deleteWebviewMessagesForOwner,
   getExpiryReminderPreference,
+  getWebviewPreference,
   listActiveAddresses,
   revokeAddress,
   setAddressNote,
   setExpiryReminderPreference,
+  setWebviewPreference,
 } from "../../core/db.ts";
 import { checkAndIncrement } from "../../core/ratelimit.ts";
 import type { SqlExecutor } from "../../core/storage.ts";
@@ -23,6 +26,8 @@ import {
   TORCH_ALL_CANCEL,
   TORCH_ALL_KEYWORD,
   torchAllConfirmValue,
+  WEBVIEW_STORAGE_NOTE,
+  WEBVIEW_UNAVAILABLE_MESSAGE,
 } from "../../core/commands.ts";
 
 const RATE_LIMIT_MESSAGE = "Slow down a moment, then try again.";
@@ -126,6 +131,8 @@ export async function handleSlashCommandRich(
       return handleTorch(db, owner, remainder);
     case "remind":
       return plain(handleRemind(db, owner, remainder));
+    case "webview":
+      return plain(handleWebview(db, owner, config, remainder));
     default:
       return { text: "Unknown command." };
   }
@@ -271,6 +278,37 @@ async function handleTorch(db: SqlExecutor, owner: OwnerRef, remainder: string):
     return { text: "Not found or not yours." };
   }
   return { text: `Torched ${address}.` };
+}
+
+async function handleWebview(
+  db: SqlExecutor,
+  owner: OwnerRef,
+  config: CommandConfig,
+  remainder: string
+): Promise<string> {
+  const word = remainder.trim();
+  if (!word) {
+    const current = await getWebviewPreference(db, owner);
+    return current
+      ? "Webview links are on. /cm-webview off turns them off and deletes anything still stored."
+      : "Webview links are off. /cm-webview on turns them on.";
+  }
+
+  const enabled = parseBooleanArg(word);
+  if (enabled === undefined) {
+    return "Usage: /cm-webview [on|off]";
+  }
+  if (enabled && !config.webviewAvailable) {
+    return WEBVIEW_UNAVAILABLE_MESSAGE;
+  }
+  await setWebviewPreference(db, owner, enabled);
+  if (!enabled) {
+    const deleted = await deleteWebviewMessagesForOwner(db, owner);
+    return deleted > 0
+      ? `Webview links off. ${deleted} stored cop${deleted === 1 ? "y" : "ies"} deleted.`
+      : "Webview links off. Nothing was stored.";
+  }
+  return `Webview links on. Each email gets a View full email link. ${WEBVIEW_STORAGE_NOTE}`;
 }
 
 async function handleRemind(db: SqlExecutor, owner: OwnerRef, remainder: string): Promise<string> {

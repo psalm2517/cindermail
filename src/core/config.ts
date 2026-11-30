@@ -11,6 +11,11 @@ export interface CommandConfig {
   maxActiveAddresses: number;
   addressTtlSeconds: number;
   rateLimits: Record<string, RateLimitConfig | null>;
+  // Whether this deployment can build "View full email" links at all, which
+  // takes a PUBLIC_URL to point them at. False makes /webview say so
+  // instead of letting someone switch on a feature that would then silently
+  // do nothing.
+  webviewAvailable: boolean;
 }
 
 function parseIntEnv(value: string | undefined, fallback: number): number {
@@ -37,9 +42,23 @@ function rateLimitFromEnv(
   };
 }
 
+// PUBLIC_URL is typed by hand into a prompt, and "view.example.com" is the
+// natural thing to type. Without a scheme the links built from it come out
+// as "view.example.com/v/..." which chat clients don't make clickable, so a
+// bare hostname gets https:// rather than silently producing dead links.
+// Returns undefined for blank, so unset and empty both mean "no webview".
+export function normalizePublicUrl(value: string | undefined): string | undefined {
+  const trimmed = value?.trim();
+  if (!trimmed) {
+    return undefined;
+  }
+  return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+}
+
 export function buildCommandConfig(env: Record<string, string | undefined>): CommandConfig {
   return {
     maxActiveAddresses: parseIntEnv(env.MAX_ACTIVE_ADDRESSES, 5),
+    webviewAvailable: normalizePublicUrl(env.PUBLIC_URL) !== undefined,
     addressTtlSeconds: parseIntEnv(env.ADDRESS_TTL_SECONDS, 10 * 24 * 60 * 60),
     rateLimits: {
       new: rateLimitFromEnv(env, "RATE_LIMIT_NEW", 30, 1),
@@ -48,6 +67,7 @@ export function buildCommandConfig(env: Record<string, string | undefined>): Com
       torch: rateLimitFromEnv(env, "RATE_LIMIT_TORCH", 60, 15),
       note: rateLimitFromEnv(env, "RATE_LIMIT_NOTE", 60, 15),
       remind: rateLimitFromEnv(env, "RATE_LIMIT_REMIND", 60, 15),
+      webview: rateLimitFromEnv(env, "RATE_LIMIT_WEBVIEW", 60, 15),
     },
   };
 }

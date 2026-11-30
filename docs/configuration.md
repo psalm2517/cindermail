@@ -15,9 +15,10 @@ Use secrets for anything specific to your deployment. `wrangler.jsonc` is commit
 | `SLACK_SIGNING_SECRET` | if `ADAPTERS` includes `slack` | | Verifies that slash command requests actually came from Slack. From the app's Basic Information page. See [slack-adapter.md](slack-adapter.md). |
 | `DISPOSABLE_DOMAIN` | no | unset | Domain addresses are generated on. Unset means mail.tm mode: addresses on mail.tm's domain, no domain of your own needed. Set independently per Worker if you're running Telegram split onto its own Worker; Cloudflare doesn't share secrets between Workers. |
 | `ADAPTERS` | no | `discord` | Comma separated list of enabled delivery adapters: `discord`, `telegram`, `slack`, or any combination. |
+| `PUBLIC_URL` | only for the webview | unset | Public origin of this Worker (`https://mail.example.com`), used to build "View full email" links. Unset means `/webview` can't be turned on at all, which is the default: no `PUBLIC_URL`, nothing stored. |
 | `MAX_ACTIVE_ADDRESSES` | no | `5` | Addresses one owner can hold at once. |
 | `ADDRESS_TTL_SECONDS` | no | `864000` (10 days) | What a bare `/extend` uses. `/new` is permanent by default and ignores this unless given an explicit `expiry`. |
-| `RATE_LIMIT_<CMD>_WINDOW_SECONDS` | no | see below | Window length for a command's rate limit. `<CMD>` is `NEW`, `LIST`, `EXTEND`, `TORCH`, `NOTE` or `REMIND`. |
+| `RATE_LIMIT_<CMD>_WINDOW_SECONDS` | no | see below | Window length for a command's rate limit. `<CMD>` is `NEW`, `LIST`, `EXTEND`, `TORCH`, `NOTE`, `REMIND` or `WEBVIEW`. |
 | `RATE_LIMIT_<CMD>_MAX` | no | see below | Calls allowed per window. `0` disables that command's limit. |
 
 Rate limit defaults: `NEW` is 1 call per 30 seconds, everything else 15 per 60.
@@ -30,7 +31,7 @@ In `wrangler.jsonc` under `triggers.crons`, not variables:
 
 | Schedule | What it does |
 |---|---|
-| `0 3 * * *` | Daily: deletes expired and torched addresses, clears stale rate-limit rows, sends expiry reminders, and deletes the remote mailbox behind any dropped mail.tm-backed address, regardless of whether this Worker's own `DISPOSABLE_DOMAIN` is set. |
+| `0 3 * * *` | Daily: deletes expired and torched addresses, clears stale rate-limit rows, deletes webview copies past their 7 days, sends expiry reminders, and deletes the remote mailbox behind any dropped mail.tm-backed address, regardless of whether this Worker's own `DISPOSABLE_DOMAIN` is set. |
 | `*/1 * * * *` | **Not in the default config. Add it for mail.tm mode.** Polls mail.tm for any mail.tm-backed address in the database, regardless of this Worker's own `DISPOSABLE_DOMAIN`. |
 
 The poll is opt-in because a cron trigger can't be conditional on a setting: listed by default, it would invoke the Worker every minute on domain deployments that never poll anything. If you run mail.tm mode, or split Telegram onto its own Worker running in mail.tm mode while this one uses a domain, add `"*/1 * * * *"` to `triggers.crons` in `wrangler.jsonc` and redeploy; without it mail.tm-backed addresses receive nothing. The daily cleanup still removes their remote mailboxes either way.
@@ -40,3 +41,29 @@ Once the poll is listed, `scheduled()` runs it unconditionally rather than gatin
 With the poll enabled, the one minute floor on cron triggers is why mail.tm mode averages about 30 seconds to deliver.
 
 Times are UTC. The daily one sends reminder messages, so its hour decides when people get notified.
+
+## The webview
+
+Off unless two things are true: the deployment has a `PUBLIC_URL`, and the
+person receiving the mail ran `/webview on`. Until then nothing is stored and
+no link is sent, which is the state a fresh deployment is in.
+
+With it on, each delivered email also gets a **View full email** link. What
+sits behind that link is a copy of the body (no attachments) encrypted with a
+fresh AES-GCM key, and that key is only ever in the link's `#fragment`.
+Browsers don't send fragments, so the key reaches no server, no log and no
+referrer header. The Worker therefore cannot read what it stored, and neither
+can anyone who walks off with the database: without the chat message that
+carried the link, a row is noise.
+
+The page renders the email in a sandboxed iframe under a `default-src 'none'`
+policy, so scripts don't run and remote images don't load. Opening a webview
+tells the sender nothing.
+
+Copies are deleted 7 days after the mail arrived, by the daily cron, and a
+read past that point is refused even if the cron hasn't run yet. `/webview
+off` deletes everything stored for that owner immediately.
+
+Needs migration `0009_add_webview.sql` on a database created before this
+existed. Without it the feature stays off and mail is delivered as normal,
+same as any other missing migration.

@@ -4,14 +4,23 @@ import { createTelegramAdapter } from "./adapters/telegram/index.ts";
 import { handleTelegramWebhookRequest } from "./adapters/telegram/webhook.ts";
 import { createSlackAdapter } from "./adapters/slack/index.ts";
 import { handleSlackCommandRequest, handleSlackInteractionRequest } from "./adapters/slack/webhook.ts";
-import { buildCommandConfig } from "./core/config.ts";
+import { buildCommandConfig, normalizePublicUrl } from "./core/config.ts";
 import { handleInteraction, type DiscordInteraction } from "./adapters/discord/interactions.ts";
-import { backfillShortIds, createAddress, getCounters, type Counters } from "./core/db.ts";
+import {
+  backfillShortIds,
+  createAddress,
+  deleteExpiredWebviewMessages,
+  getCounters,
+  getWebviewMessage,
+  type Counters,
+} from "./core/db.ts";
 import { createDispatcher } from "./core/dispatch.ts";
-import { handleInboundEmail } from "./core/email.ts";
+import { handleInboundEmail, type WebviewContext } from "./core/email.ts";
 import { sendExpiryWarnings } from "./core/expiry-warning.ts";
 import type { MailAdapter, OwnerRef } from "./core/types.ts";
+import { isWebviewId } from "./core/webview.ts";
 import { renderCounterPage } from "./counter-page.ts";
+import { renderWebviewPage } from "./webview-page.ts";
 import { createMailtmAddress } from "./receivers/mailtm/address.ts";
 import { runMailtmCleanup } from "./receivers/mailtm/cleanup.ts";
 import { pollOnce } from "./receivers/mailtm/poller.ts";
@@ -51,6 +60,11 @@ export interface Env {
   SLACK_BOT_TOKEN?: string;
   // Verifies incoming slash command requests are really from Slack.
   SLACK_SIGNING_SECRET?: string;
+  // Public origin of this Worker ("https://mail.example.com"), used to
+  // build "View full email" links. Unset means the webview is off for the
+  // whole deployment regardless of anyone's /webview setting: a link needs
+  // a hostname, and the email() handler has no request to infer one from.
+  PUBLIC_URL?: string;
   // Optional overrides for core/config.ts defaults, see
   // docs/configuration.md for the full list of accepted vars.
   [key: string]: unknown;
@@ -73,6 +87,11 @@ const MAX_SIGNED_BODY_BYTES = 64 * 1024;
 
 function usesOwnDomain(env: Env): boolean {
   return !!env.DISPOSABLE_DOMAIN && env.DISPOSABLE_DOMAIN.trim() !== "";
+}
+
+function webviewContext(env: Env): WebviewContext | undefined {
+  const baseUrl = normalizePublicUrl(env.PUBLIC_URL);
+  return baseUrl ? { baseUrl } : undefined;
 }
 
 function buildAdapters(env: Env): MailAdapter[] {
@@ -117,6 +136,48 @@ export default {
 
     if (request.method === "POST" && url.pathname === "/slack/interactions") {
       return handleSlackInteractionRequest(request, env, createD1Executor(env.DB));
+    }
+
+    // /v/<id> is the page, /v/<id>/data the sealed body it fetches. Neither
+    // is authenticated beyond the unguessable id, which is all the id is
+    // worth: without the key from the link's fragment, the ciphertext is
+    // noise, and the fragment never arrives here.
+    if (request.method === "GET" && url.pathname.startsWith("/v/")) {
+      const rest = url.pathname.slice("/v/".length);
+      const wantsData = rest.endsWith("/data");
+      const id = wantsData ? rest.slice(0, -"/data".length) : rest;
+      if (!isWebviewId(id)) {
+        return new Response("not found", { status: 404 });
+      }
+
+      if (!wantsData) {
+        return new Response(renderWebviewPage(), {
+          headers: {
+            "Content-Type": "text/html; charset=utf-8",
+            "X-Content-Type-Options": "nosniff",
+            "Referrer-Policy": "no-referrer",
+            // Inherited by the sandboxed iframe holding the email, which is
+            // what blocks the sender's remote images and trackers from
+            // loading. img-src allows data: so inlined images still render.
+            "Content-Security-Policy":
+              "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src data:; font-src data:; frame-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+            // A webview link is a bearer token in a URL. Keep it out of
+            // every cache between here and the browser.
+            "Cache-Control": "no-store",
+          },
+        });
+      }
+
+      const sealed = await getWebviewMessage(createD1Executor(env.DB), id);
+      if (!sealed) {
+        // 410 rather than 404 so the page can tell "expired, that was
+        // expected" from "never existed".
+        return new Response("gone", { status: 410, headers: { "Cache-Control": "no-store" } });
+      }
+      return Response.json(
+        { iv: sealed.iv, ct: sealed.ciphertext },
+        { headers: { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" } }
+      );
     }
 
     if (request.method === "GET" && url.pathname === "/counters") {
@@ -196,7 +257,12 @@ export default {
   async email(message: ForwardableEmailMessage, env: Env): Promise<void> {
     const db = createD1Executor(env.DB);
     const dispatcher = createDispatcher(buildAdapters(env));
-    await handleInboundEmail({ to: message.to, from: message.from, raw: message.raw }, db, dispatcher);
+    await handleInboundEmail(
+      { to: message.to, from: message.from, raw: message.raw },
+      db,
+      dispatcher,
+      webviewContext(env)
+    );
   },
 
   async scheduled(event: ScheduledEvent, env: Env): Promise<void> {
@@ -210,7 +276,7 @@ export default {
     // skipping the call based on a setting that no longer tells you whether
     // any row actually needs it.
     if (event.cron !== CLEANUP_CRON) {
-      await pollOnce(db, createDispatcher(buildAdapters(env)));
+      await pollOnce(db, createDispatcher(buildAdapters(env)), webviewContext(env));
       return;
     }
 
@@ -226,6 +292,15 @@ export default {
       await backfillShortIds(db);
     } catch (err) {
       console.warn(`short id backfill skipped: ${err instanceof Error ? err.message : String(err)}`);
+    }
+
+    // Sealed webview bodies past their week. Same best-effort treatment as
+    // the backfill above: a deployment that hasn't applied migration 0009
+    // has no table here, and that must not cost it the address cleanup.
+    try {
+      await deleteExpiredWebviewMessages(db);
+    } catch (err) {
+      console.warn(`webview cleanup skipped: ${err instanceof Error ? err.message : String(err)}`);
     }
 
     // Same reasoning as the poll above: runMailtmCleanup handles both kinds

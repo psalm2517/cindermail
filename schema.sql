@@ -47,6 +47,10 @@ CREATE TABLE owner_preferences (
   owner_type TEXT NOT NULL,
   owner_id TEXT NOT NULL,
   expiry_reminders INTEGER NOT NULL DEFAULT 0,
+  -- Whether delivered mail also gets a "View full email" link. Off by
+  -- default: turning it on is what makes webview_messages below store
+  -- anything at all.
+  webview INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (owner_type, owner_id)
 );
 
@@ -61,3 +65,25 @@ CREATE TABLE counters (
   received INTEGER NOT NULL DEFAULT 0
 );
 INSERT INTO counters (id, created, torched, received) VALUES (1, 0, 0, 0);
+
+-- Sealed email bodies behind "View full email" links, for owners who turned
+-- the webview on. The Worker cannot read these: each row is encrypted with
+-- a one-time key that exists only in the link's URL fragment, which is in
+-- the chat message and never sent to the server. A row is therefore useless
+-- without the message that announced it, and the daily cron deletes it a
+-- week after it arrived either way.
+--
+-- No address column on purpose. The recipient, sender and subject all live
+-- inside the ciphertext; the owner columns are out here only so turning the
+-- webview back off can delete that owner's stored bodies immediately.
+CREATE TABLE webview_messages (
+  id TEXT PRIMARY KEY,
+  owner_type TEXT NOT NULL,
+  owner_id TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  iv TEXT NOT NULL,
+  ciphertext TEXT NOT NULL
+);
+CREATE INDEX idx_webview_messages_expires ON webview_messages(expires_at);
+CREATE INDEX idx_webview_messages_owner ON webview_messages(owner_type, owner_id);

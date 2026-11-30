@@ -56,11 +56,12 @@ The wizard asks the same questions and writes the same config, plus it offers to
 | `/extend <address/id> [expiry]` | Change when one expires. `expiry: 0` makes it permanent. |
 | `/note <address/id> [note]` | Label one. Blank clears it. |
 | `/remind [on/off]` | Opt in to a message a day before an address expires. |
+| `/webview [on/off]` | Opt in to a "View full email" link with each message. Off by default. |
 | `/torch <address/id\|all>` | Kill it. `all` asks you to confirm with a button, then kills every active address. |
 
 `/list` shows a short 5-digit id next to each address (`#48213`). `/extend`, `/note`, and `/torch` all accept that id instead: just the digits, no `#`.
 
-Same six commands across Discord, Telegram, and Slack; exact syntax differs slightly per platform (Discord takes structured options, Telegram and Slack read plain text after the command, and Slack's are prefixed `/cm-` since Slack rejects bare generic command names). Discord and Slack replies are ephemeral, visible only to whoever ran the command; Telegram only works in a private chat with the bot for the same reason, since it has no ephemeral-reply equivalent. Details in [docs/discord-adapter.md](docs/discord-adapter.md), [docs/telegram-adapter.md](docs/telegram-adapter.md), and [docs/slack-adapter.md](docs/slack-adapter.md).
+Same seven commands across Discord, Telegram, and Slack; exact syntax differs slightly per platform (Discord takes structured options, Telegram and Slack read plain text after the command, and Slack's are prefixed `/cm-` since Slack rejects bare generic command names). Discord and Slack replies are ephemeral, visible only to whoever ran the command; Telegram only works in a private chat with the bot for the same reason, since it has no ephemeral-reply equivalent. Details in [docs/discord-adapter.md](docs/discord-adapter.md), [docs/telegram-adapter.md](docs/telegram-adapter.md), and [docs/slack-adapter.md](docs/slack-adapter.md).
 
 ## How it works
 
@@ -70,6 +71,8 @@ Same six commands across Discord, Telegram, and Slack; exact syntax differs slig
 4. Otherwise it's parsed (HTML to text, links intact, attachments forwarded) and delivered to you.
 
 A daily cron deletes expired and torched addresses, clears stale rate-limit rows, and sends expiry reminders.
+
+`/webview on` adds a "View full email" link to each delivered message, for when a body was truncated or the mail was all images. That is the only thing that ever stores a body, and it stores it encrypted with a key held only in the link's fragment, so the Worker can't read it back. Copies are deleted after 7 days, `/webview off` deletes them immediately, and the page blocks scripts and remote images so opening one tells the sender nothing. It needs a `PUBLIC_URL`; without one the command can't be switched on.
 
 The Worker root serves a status page with running totals, also available as JSON at `/counters`. Counts only, no addresses or owners.
 

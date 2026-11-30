@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildCommandConfig } from "../src/core/config.ts";
+import { buildCommandConfig, normalizePublicUrl } from "../src/core/config.ts";
 import { handleInteraction } from "../src/adapters/discord/interactions.ts";
-import { createAddress, getAddress } from "../src/core/db.ts";
+import { createAddress, getAddress, getWebviewPreference, storeWebviewMessage } from "../src/core/db.ts";
+import { sealWebviewPayload, WEBVIEW_RETENTION_SECONDS } from "../src/core/webview.ts";
 import type { SqlExecutor } from "../src/core/storage.ts";
 import type { OwnerRef } from "../src/core/types.ts";
 import { command, owner, replyAddress, replyText, testDb } from "./helpers.ts";
@@ -12,7 +13,12 @@ const config = buildCommandConfig({});
 const createFn = (db: SqlExecutor, o: OwnerRef, ttl: number, permanent: boolean, note: string | null) =>
   createAddress(db, o, "ex.com", ttl, permanent, note);
 
-const run = (db: SqlExecutor, userId: string, name: string, opts: { name: string; value: string | number }[] = []) =>
+const run = (
+  db: SqlExecutor,
+  userId: string,
+  name: string,
+  opts: { name: string; value: string | number | boolean }[] = []
+) =>
   handleInteraction(command(userId, name, opts), db, createFn, config);
 
 // /new is rate limited to one call per 30s per owner, so anything creating
@@ -322,4 +328,54 @@ test("/torch all", async (t) => {
     }
     assert.match(replyText(await run(db, "n", "list")), /^2\//);
   });
+});
+
+test("/webview", async (t) => {
+  // buildCommandConfig({}) has no PUBLIC_URL, so this is the config of a
+  // deployment that can serve links.
+  const linkable = buildCommandConfig({ PUBLIC_URL: "https://mail.example.com" });
+  const runWith = (db: SqlExecutor, userId: string, opts: { name: string; value: boolean }[] = []) =>
+    handleInteraction(command(userId, "webview", opts), db, createFn, linkable);
+
+  await t.test("reports the current setting when enabled is omitted", async () => {
+    const { db } = testDb();
+    assert.match(replyText(await runWith(db, freshUser())), /are \*\*off\*\*/);
+  });
+
+  await t.test("turns on and back off", async () => {
+    const { db } = testDb();
+    const user = freshUser();
+    assert.match(replyText(await runWith(db, user, [{ name: "enabled", value: true }])), /\*\*on\*\*/);
+    assert.equal(await getWebviewPreference(db, owner(user)), true);
+    assert.match(replyText(await runWith(db, user, [{ name: "enabled", value: false }])), /\*\*off\*\*/);
+    assert.equal(await getWebviewPreference(db, owner(user)), false);
+  });
+
+  await t.test("deletes stored copies when turned off, and says how many", async () => {
+    const { db } = testDb();
+    const user = freshUser();
+    const sealed = await sealWebviewPayload({ from: "a", to: "b", subject: "c", text: "d" });
+    await storeWebviewMessage(db, owner(user), sealed.id, sealed, WEBVIEW_RETENTION_SECONDS);
+
+    assert.match(replyText(await runWith(db, user, [{ name: "enabled", value: false }])), /1 stored copy deleted/);
+  });
+
+  // Switching it on where no link can ever be built would look like it
+  // worked and then silently do nothing.
+  await t.test("refuses to turn on where the deployment has no public URL", async () => {
+    const { db } = testDb();
+    const user = freshUser();
+    const reply = await run(db, user, "webview", [{ name: "enabled", value: true }]);
+    assert.match(replyText(reply), /PUBLIC_URL/);
+    assert.equal(await getWebviewPreference(db, owner(user)), false);
+  });
+});
+
+test("PUBLIC_URL is normalised to a full URL", () => {
+  assert.equal(normalizePublicUrl("view.example.com"), "https://view.example.com");
+  assert.equal(normalizePublicUrl("  https://view.example.com  "), "https://view.example.com");
+  assert.equal(normalizePublicUrl("http://localhost:8787"), "http://localhost:8787");
+  assert.equal(normalizePublicUrl(""), undefined);
+  assert.equal(normalizePublicUrl("   "), undefined);
+  assert.equal(normalizePublicUrl(undefined), undefined);
 });

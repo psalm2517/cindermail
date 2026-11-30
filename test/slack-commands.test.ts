@@ -89,6 +89,20 @@ test("/cm-remind on then off round-trips the preference", async () => {
   assert.match(await run(db, user, "/cm-remind", "off"), /reminders off/i);
 });
 
+test("/cm-webview toggles the preference and refuses without a public URL", async () => {
+  const { db } = testDb();
+  const linkable = buildCommandConfig({ PUBLIC_URL: "https://mail.example.com" });
+  const user = freshUser();
+  const send = (text: string, cfg = linkable) =>
+    handleSlashCommand(slackPayload(user, "/cm-webview", text), db, createFn, cfg);
+
+  assert.match(await send(""), /are off/);
+  assert.match(await send("on"), /links on/);
+  assert.match(await send(""), /are on/);
+  assert.match(await send("off"), /links off/);
+  assert.match(await send("on", config), /PUBLIC_URL/);
+});
+
 test("/cm-torch all", async () => {
   const { db } = testDb();
   await createAddress(db, { type: "slack", id: "s" }, "ex.com", 86400, false, null);

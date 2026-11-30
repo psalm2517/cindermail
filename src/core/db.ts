@@ -381,6 +381,92 @@ export async function setExpiryReminderPreference(
   );
 }
 
+// Same shape as the reminder preference above, and absent for the same
+// reason: no row means off, so a deployment nobody opts into never stores a
+// message body at all.
+//
+// Separate column rather than a shared "features" bitfield because the two
+// settings have nothing to do with each other and a reader of this table
+// shouldn't have to decode one to learn the other.
+export async function getWebviewPreference(db: SqlExecutor, owner: OwnerRef): Promise<boolean> {
+  const row = await db.first<{ webview: number }>(
+    `SELECT webview FROM owner_preferences WHERE owner_type = ? AND owner_id = ?`,
+    owner.type,
+    owner.id
+  );
+  return row?.webview === 1;
+}
+
+export async function setWebviewPreference(db: SqlExecutor, owner: OwnerRef, enabled: boolean): Promise<void> {
+  await db.run(
+    `INSERT INTO owner_preferences (owner_type, owner_id, webview)
+     VALUES (?, ?, ?)
+     ON CONFLICT(owner_type, owner_id) DO UPDATE SET webview = excluded.webview`,
+    owner.type,
+    owner.id,
+    enabled ? 1 : 0
+  );
+}
+
+export interface SealedWebviewRow {
+  iv: string;
+  ciphertext: string;
+}
+
+// The key that opens this row is never passed in: it only ever existed in
+// the caller's link. Storing a body is therefore write-only as far as this
+// process is concerned, which is the whole point.
+export async function storeWebviewMessage(
+  db: SqlExecutor,
+  owner: OwnerRef,
+  id: string,
+  sealed: SealedWebviewRow,
+  retentionSeconds: number
+): Promise<void> {
+  const now = Math.floor(Date.now() / 1000);
+  await db.run(
+    `INSERT INTO webview_messages (id, owner_type, owner_id, created_at, expires_at, iv, ciphertext)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    id,
+    owner.type,
+    owner.id,
+    now,
+    now + retentionSeconds,
+    sealed.iv,
+    sealed.ciphertext
+  );
+}
+
+// Expiry is enforced on read as well as by the nightly delete, so a row that
+// outlives its week between cron runs still stops opening on time.
+export async function getWebviewMessage(db: SqlExecutor, id: string): Promise<SealedWebviewRow | null> {
+  const now = Math.floor(Date.now() / 1000);
+  return db.first<SealedWebviewRow>(
+    `SELECT iv, ciphertext FROM webview_messages WHERE id = ? AND expires_at > ?`,
+    id,
+    now
+  );
+}
+
+// Turning the webview off is a retraction, not just a switch: anything
+// already stored for that owner goes now rather than waiting out its week.
+export async function deleteWebviewMessagesForOwner(db: SqlExecutor, owner: OwnerRef): Promise<number> {
+  const result = await db.run(
+    `DELETE FROM webview_messages WHERE owner_type = ? AND owner_id = ?`,
+    owner.type,
+    owner.id
+  );
+  return result.changes;
+}
+
+export async function deleteExpiredWebviewMessages(db: SqlExecutor): Promise<number> {
+  const result = await db.run(
+    `DELETE FROM webview_messages WHERE expires_at <= ?`,
+    Math.floor(Date.now() / 1000)
+  );
+  return result.changes;
+}
+
 // Expired rows are removed once they are `graceSeconds` past expiry; revoked
 // rows once they are `graceSeconds` past the moment they were revoked, rather
 // than waiting out their original (possibly week-long) expiry. Rows revoked
