@@ -1,6 +1,9 @@
 // Self-contained HTML for a "View full email" page, served by src/worker.ts.
 // Same no-external-assets constraint as the counter page.
 //
+// Laid out like a mail client's reading view: a top bar, the subject as the
+// heading, then one message with a sender avatar row above its body.
+//
 // Everything interesting happens in the browser. The Worker serves this
 // shell to anyone who asks for a valid id; the shell takes the key out of
 // the URL fragment (which never reached the Worker), fetches the sealed
@@ -14,49 +17,90 @@ export function renderWebviewPage(): string {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="light dark">
 <title>Cindermail</title>
 <style>
-  :root { color-scheme: dark; }
+  :root {
+    --page: #f6f8fc;
+    --surface: #ffffff;
+    --line: #e3e7ee;
+    --text: #1f1f1f;
+    --muted: #5f6368;
+    --accent: #e8590c;
+    --chip: #eef1f6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --page: #161412;
+      --surface: #1f1b18;
+      --line: #342d28;
+      --text: #f1e6dc;
+      --muted: #a8917f;
+      --accent: #ff9d52;
+      --chip: #2a2420;
+    }
+  }
   * { box-sizing: border-box; }
   body {
     margin: 0;
     min-height: 100vh;
-    background: #141210;
-    color: #f1e6dc;
-    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    background: var(--page);
+    color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     -webkit-font-smoothing: antialiased;
   }
-  main { max-width: 760px; margin: 0 auto; padding: 2rem 1rem 2.5rem; }
-  .brand { color: #ff9d52; font-weight: 700; font-size: 0.95rem; letter-spacing: 0.02em; margin: 0 0 1rem 0.25rem; }
-  .card {
-    background: #1d1916; border: 1px solid #2f2822; border-radius: 16px; overflow: hidden;
-    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.35);
+  .bar {
+    display: flex; align-items: center; justify-content: space-between;
+    height: 56px; padding: 0 1.25rem;
+    background: var(--surface); border-bottom: 1px solid var(--line);
   }
-  .head { padding: 1.25rem 1.4rem 1.1rem; }
-  .subject { font-size: 1.3rem; line-height: 1.3; font-weight: 700; margin: 0 0 0.85rem; overflow-wrap: anywhere; }
-  .meta { display: grid; grid-template-columns: 3.2rem 1fr; gap: 0.3rem 0.5rem; margin: 0; font-size: 0.9rem; }
-  .meta dt { color: #8a7566; }
-  .meta dd { margin: 0; color: #d9c8ba; overflow-wrap: anywhere; }
-  .body { border-top: 1px solid #2f2822; background: #fff; }
+  .brand { color: var(--accent); font-weight: 700; font-size: 1.05rem; letter-spacing: 0.01em; }
+  .readonly { font-size: 0.8rem; color: var(--muted); }
+  main { max-width: 900px; margin: 0 auto; padding: 1.5rem 1rem 2.5rem; }
+  .subject-row { display: flex; align-items: center; gap: 0.75rem; margin: 0 0 1.1rem 0.25rem; }
+  .subject { font-size: 1.45rem; line-height: 1.3; font-weight: 500; margin: 0; overflow-wrap: anywhere; }
+  .chip {
+    flex: none; font-size: 0.72rem; padding: 0.15rem 0.5rem; border-radius: 6px;
+    background: var(--chip); color: var(--muted);
+  }
+  .msg { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .msg-head { display: flex; align-items: center; gap: 0.85rem; padding: 1rem 1.25rem; }
+  .avatar {
+    flex: none; width: 40px; height: 40px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    color: #fff; font-weight: 600; font-size: 1.05rem; text-transform: uppercase;
+  }
+  .who { min-width: 0; line-height: 1.35; }
+  .from { font-weight: 600; font-size: 0.95rem; overflow-wrap: anywhere; }
+  .to { font-size: 0.82rem; color: var(--muted); overflow-wrap: anywhere; }
+  .msg-body { border-top: 1px solid var(--line); background: #fff; }
   iframe { display: block; width: 100%; border: 0; background: #fff; }
   pre {
-    margin: 0; padding: 1.25rem 1.4rem; white-space: pre-wrap; overflow-wrap: anywhere;
-    font: 0.95rem/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; color: #eadfd5;
+    margin: 0; padding: 1.25rem; white-space: pre-wrap; overflow-wrap: anywhere;
+    font: 0.95rem/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color: var(--text); background: var(--surface);
   }
-  .plain { background: #1d1916; }
-  .note { margin: 1.1rem 0.25rem 0; font-size: 0.8rem; line-height: 1.5; color: #7d6a5c; text-align: center; }
-  .note code { color: #a8917f; }
-  .status { padding: 3rem 1rem; text-align: center; color: #a8917f; }
-  .status strong { display: block; color: #f1e6dc; font-size: 1.1rem; margin-bottom: 0.4rem; }
+  .note { margin: 1.1rem 0.25rem 0; font-size: 0.8rem; line-height: 1.5; color: var(--muted); }
+  .note code { color: var(--text); }
+  .status { padding: 3rem 1rem; text-align: center; color: var(--muted); }
+  .status strong { display: block; color: var(--text); font-size: 1.1rem; margin-bottom: 0.4rem; }
+  @media (max-width: 600px) {
+    main { padding: 1rem 0.5rem 2rem; }
+    .subject { font-size: 1.2rem; }
+    .msg { border-radius: 10px; }
+  }
 </style>
 </head>
 <body>
-<main>
+<div class="bar">
   <div class="brand">Cindermail</div>
+  <div class="readonly">Read only</div>
+</div>
+<main>
   <div id="out" class="status">Decrypting…</div>
   <p class="note" id="footnote" hidden>
     Remote images and scripts are blocked, so opening this tells the sender nothing.
-    Deleted automatically 7 days after it arrived, or now with <code>/webview off</code>.
+    This copy is encrypted and deleted automatically 7 days after it arrived, or now with <code>/webview off</code>.
   </p>
 </main>
 <script>
@@ -78,6 +122,14 @@ export function renderWebviewPage(): string {
     var bytes = new Uint8Array(binary.length);
     for (var i = 0; i < binary.length; i++) { bytes[i] = binary.charCodeAt(i); }
     return bytes;
+  }
+
+  // A stable color per sender, so the same address always gets the same
+  // avatar without anything being stored.
+  function avatarColor(text) {
+    var hash = 0;
+    for (var i = 0; i < text.length; i++) { hash = (hash * 31 + text.charCodeAt(i)) % 360; }
+    return "hsl(" + hash + ", 45%, 42%)";
   }
 
   // The fragment is the key. It is never sent to the server, so this is the
@@ -114,35 +166,38 @@ export function renderWebviewPage(): string {
       }
     });
 
+  function el(tag, className, text) {
+    var node = document.createElement(tag);
+    if (className) { node.className = className; }
+    if (text !== undefined) { node.textContent = text; }
+    return node;
+  }
+
   function render(mail) {
     out.className = "";
     out.innerHTML = "";
+    var subjectText = mail.subject || "(no subject)";
+    document.title = subjectText + " - Cindermail";
 
-    var card = document.createElement("div");
-    card.className = "card";
+    var subjectRow = el("div", "subject-row");
+    subjectRow.appendChild(el("h1", "subject", subjectText));
+    subjectRow.appendChild(el("span", "chip", "Inbox"));
+    out.appendChild(subjectRow);
 
-    var head = document.createElement("div");
-    head.className = "head";
-    var subject = document.createElement("p");
-    subject.className = "subject";
-    subject.textContent = mail.subject || "(no subject)";
-    head.appendChild(subject);
+    var msg = el("div", "msg");
 
-    var meta = document.createElement("dl");
-    meta.className = "meta";
-    [["From", mail.from], ["To", mail.to]].forEach(function (pair) {
-      var dt = document.createElement("dt");
-      dt.textContent = pair[0];
-      var dd = document.createElement("dd");
-      dd.textContent = pair[1] || "";
-      meta.appendChild(dt);
-      meta.appendChild(dd);
-    });
-    head.appendChild(meta);
-    card.appendChild(head);
+    var head = el("div", "msg-head");
+    var sender = mail.from || "unknown";
+    var avatar = el("div", "avatar", sender.charAt(0));
+    avatar.style.background = avatarColor(sender);
+    head.appendChild(avatar);
+    var who = el("div", "who");
+    who.appendChild(el("div", "from", sender));
+    who.appendChild(el("div", "to", "to " + (mail.to || "")));
+    head.appendChild(who);
+    msg.appendChild(head);
 
-    var body = document.createElement("div");
-    body.className = "body";
+    var body = el("div", "msg-body");
 
     if (mail.html) {
       // Scripts, forms and top-level navigation stay off, so nothing in the
@@ -180,14 +235,11 @@ export function renderWebviewPage(): string {
       });
       body.appendChild(frame);
     } else {
-      body.className = "body plain";
-      var pre = document.createElement("pre");
-      pre.textContent = mail.text || "(no readable content)";
-      body.appendChild(pre);
+      body.appendChild(el("pre", "", mail.text || "(no readable content)"));
     }
 
-    card.appendChild(body);
-    out.appendChild(card);
+    msg.appendChild(body);
+    out.appendChild(msg);
     document.getElementById("footnote").hidden = false;
   }
 })();
