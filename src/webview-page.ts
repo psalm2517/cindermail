@@ -21,29 +21,33 @@ export function renderWebviewPage(): string {
   body {
     margin: 0;
     min-height: 100vh;
-    background: #120a06;
-    color: #ffe8d6;
+    background: #141210;
+    color: #f1e6dc;
     font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
   }
-  main { max-width: 820px; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
-  .brand { color: #ff9d52; font-weight: 700; letter-spacing: 0.02em; margin-bottom: 1.25rem; }
-  .card { background: #1c120c; border: 1px solid #3a2013; border-radius: 14px; overflow: hidden; }
-  .head { padding: 1rem 1.15rem; border-bottom: 1px solid #3a2013; }
-  .subject { font-size: 1.15rem; font-weight: 700; margin: 0 0 0.6rem; overflow-wrap: anywhere; }
-  .meta { display: grid; grid-template-columns: auto 1fr; gap: 0.2rem 0.6rem; font-size: 0.9rem; color: #c99b7a; }
-  .meta dt { color: #a8785a; }
-  .meta dd { margin: 0; overflow-wrap: anywhere; }
-  .body { padding: 0.25rem 0; background: #fff; }
+  main { max-width: 760px; margin: 0 auto; padding: 2rem 1rem 2.5rem; }
+  .brand { color: #ff9d52; font-weight: 700; font-size: 0.95rem; letter-spacing: 0.02em; margin: 0 0 1rem 0.25rem; }
+  .card {
+    background: #1d1916; border: 1px solid #2f2822; border-radius: 16px; overflow: hidden;
+    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.35);
+  }
+  .head { padding: 1.25rem 1.4rem 1.1rem; }
+  .subject { font-size: 1.3rem; line-height: 1.3; font-weight: 700; margin: 0 0 0.85rem; overflow-wrap: anywhere; }
+  .meta { display: grid; grid-template-columns: 3.2rem 1fr; gap: 0.3rem 0.5rem; margin: 0; font-size: 0.9rem; }
+  .meta dt { color: #8a7566; }
+  .meta dd { margin: 0; color: #d9c8ba; overflow-wrap: anywhere; }
+  .body { border-top: 1px solid #2f2822; background: #fff; }
   iframe { display: block; width: 100%; border: 0; background: #fff; }
   pre {
-    margin: 0; padding: 1.15rem; white-space: pre-wrap; overflow-wrap: anywhere;
-    font: 0.95rem/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; color: #ffe8d6;
+    margin: 0; padding: 1.25rem 1.4rem; white-space: pre-wrap; overflow-wrap: anywhere;
+    font: 0.95rem/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; color: #eadfd5;
   }
-  .plain { background: #120a06; }
-  .note { margin: 1rem 0 0; font-size: 0.85rem; color: #a8785a; }
-  .note code { color: #c99b7a; }
-  .status { padding: 2.5rem 1rem; text-align: center; color: #c99b7a; }
-  .status strong { display: block; color: #ffe8d6; font-size: 1.1rem; margin-bottom: 0.4rem; }
+  .plain { background: #1d1916; }
+  .note { margin: 1.1rem 0.25rem 0; font-size: 0.8rem; line-height: 1.5; color: #7d6a5c; text-align: center; }
+  .note code { color: #a8917f; }
+  .status { padding: 3rem 1rem; text-align: center; color: #a8917f; }
+  .status strong { display: block; color: #f1e6dc; font-size: 1.1rem; margin-bottom: 0.4rem; }
 </style>
 </head>
 <body>
@@ -51,8 +55,8 @@ export function renderWebviewPage(): string {
   <div class="brand">Cindermail</div>
   <div id="out" class="status">Decrypting…</div>
   <p class="note" id="footnote" hidden>
-    Remote images and scripts in this email are blocked, so opening it tells the sender nothing.
-    This copy is deleted automatically 7 days after it arrived. <code>/webview off</code> deletes it now.
+    Remote images and scripts are blocked, so opening this tells the sender nothing.
+    Deleted automatically 7 days after it arrived, or now with <code>/webview off</code>.
   </p>
 </main>
 <script>
@@ -141,20 +145,33 @@ export function renderWebviewPage(): string {
     body.className = "body";
 
     if (mail.html) {
-      // allow-same-origin and nothing else. Scripts, forms, popups and
-      // top-level navigation all stay off, so nothing in the email can run
-      // or act; the one thing the token buys is being able to measure the
-      // rendered height below, which an opaque origin forbids. The page's
-      // own CSP is inherited in here too, which is what stops remote
-      // images from loading and reporting the open back to the sender.
+      // Scripts, forms and top-level navigation stay off, so nothing in the
+      // email can run or act. Two tokens are allowed on purpose:
+      // allow-same-origin so the height can be measured below (an opaque
+      // origin forbids it), and allow-popups so a link the reader clicks,
+      // which is what a verification email is for, opens in a new tab. That
+      // tab is the destination's own page with its own origin
+      // (allow-popups-to-escape-sandbox), not an extension of this one. The
+      // page's own CSP is inherited in here too, which is what stops
+      // remote images from loading and reporting the open back to the
+      // sender.
       var frame = document.createElement("iframe");
-      frame.setAttribute("sandbox", "allow-same-origin");
+      frame.setAttribute("sandbox", "allow-same-origin allow-popups allow-popups-to-escape-sandbox");
       frame.setAttribute("referrerpolicy", "no-referrer");
       frame.setAttribute("title", "Email body");
       frame.srcdoc = mail.html;
       frame.addEventListener("load", function () {
         try {
           var doc = frame.contentDocument;
+          // Every link opens in a new tab and sends no referrer, so the
+          // destination learns nothing about this page or its address.
+          var base = doc.createElement("base");
+          base.target = "_blank";
+          doc.head.appendChild(base);
+          doc.querySelectorAll("a[href]").forEach(function (a) {
+            a.setAttribute("rel", "noopener noreferrer");
+            a.setAttribute("referrerpolicy", "no-referrer");
+          });
           var height = Math.max(doc.body.scrollHeight, doc.documentElement.scrollHeight);
           frame.style.height = Math.min(Math.max(height, 160), 20000) + "px";
         } catch (e) {
