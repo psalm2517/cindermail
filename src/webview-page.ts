@@ -17,85 +17,57 @@ export function renderWebviewPage(): string {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
-<meta name="color-scheme" content="light dark">
+<meta name="color-scheme" content="light">
 <title>Cindermail</title>
 <style>
-  :root {
-    --page: #f6f8fc;
-    --surface: #ffffff;
-    --line: #e3e7ee;
-    --text: #1f1f1f;
-    --muted: #5f6368;
-    --accent: #e8590c;
-    --chip: #eef1f6;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --page: #161412;
-      --surface: #1f1b18;
-      --line: #342d28;
-      --text: #f1e6dc;
-      --muted: #a8917f;
-      --accent: #ff9d52;
-      --chip: #2a2420;
-    }
-  }
   * { box-sizing: border-box; }
   body {
     margin: 0;
     min-height: 100vh;
-    background: var(--page);
-    color: var(--text);
+    background: #f3f4f6;
+    color: #111827;
     font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     -webkit-font-smoothing: antialiased;
   }
-  .bar {
-    display: flex; align-items: center; justify-content: space-between;
-    height: 56px; padding: 0 1.25rem;
-    background: var(--surface); border-bottom: 1px solid var(--line);
+  .bar { max-width: 860px; margin: 0 auto; padding: 1.1rem 1rem 0; }
+  .brand {
+    display: inline-block; padding: 0.4rem 0.95rem; border-radius: 999px;
+    background: #e8590c; color: #fff; font-weight: 700; font-size: 0.9rem;
+    text-decoration: none; letter-spacing: 0.01em;
   }
-  .brand { color: var(--accent); font-weight: 700; font-size: 1.05rem; letter-spacing: 0.01em; }
-  .readonly { font-size: 0.8rem; color: var(--muted); }
-  main { max-width: 900px; margin: 0 auto; padding: 1.5rem 1rem 2.5rem; }
-  .subject-row { display: flex; align-items: center; gap: 0.75rem; margin: 0 0 1.1rem 0.25rem; }
-  .subject { font-size: 1.45rem; line-height: 1.3; font-weight: 500; margin: 0; overflow-wrap: anywhere; }
-  .chip {
-    flex: none; font-size: 0.72rem; padding: 0.15rem 0.5rem; border-radius: 6px;
-    background: var(--chip); color: var(--muted);
-  }
-  .msg { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
-  .msg-head { display: flex; align-items: center; gap: 0.85rem; padding: 1rem 1.25rem; }
+  .brand:hover { background: #cf4f0a; }
+  main { max-width: 860px; margin: 0 auto; padding: 1.5rem 1rem 2.5rem; }
+  .subject { font-size: 1.6rem; line-height: 1.3; font-weight: 600; margin: 0 0 1.1rem; overflow-wrap: anywhere; }
+  .head { display: flex; align-items: center; gap: 0.8rem; margin: 0 0 1.1rem; }
   .avatar {
-    flex: none; width: 40px; height: 40px; border-radius: 50%;
+    flex: none; width: 42px; height: 42px; border-radius: 50%;
     display: flex; align-items: center; justify-content: center;
-    color: #fff; font-weight: 600; font-size: 1.05rem; text-transform: uppercase;
+    color: #fff; font-weight: 600; font-size: 1.1rem; text-transform: uppercase;
   }
   .who { min-width: 0; line-height: 1.35; }
-  .from { font-weight: 600; font-size: 0.95rem; overflow-wrap: anywhere; }
-  .to { font-size: 0.82rem; color: var(--muted); overflow-wrap: anywhere; }
-  .msg-body { border-top: 1px solid var(--line); background: #fff; }
+  .from { font-weight: 600; font-size: 0.97rem; overflow-wrap: anywhere; }
+  .to { font-size: 0.85rem; color: #6b7280; overflow-wrap: anywhere; }
+  .sheet {
+    background: #fff; border-radius: 10px; overflow: hidden;
+    box-shadow: 0 1px 3px rgba(17, 24, 39, 0.08), 0 4px 14px rgba(17, 24, 39, 0.05);
+  }
   iframe { display: block; width: 100%; border: 0; background: #fff; }
   pre {
-    margin: 0; padding: 1.25rem; white-space: pre-wrap; overflow-wrap: anywhere;
-    font: 0.95rem/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    color: var(--text); background: var(--surface);
+    margin: 0; padding: 1.4rem; white-space: pre-wrap; overflow-wrap: anywhere;
+    font: 0.97rem/1.65 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #111827;
   }
-  .note { margin: 1.1rem 0.25rem 0; font-size: 0.8rem; line-height: 1.5; color: var(--muted); }
-  .note code { color: var(--text); }
-  .status { padding: 3rem 1rem; text-align: center; color: var(--muted); }
-  .status strong { display: block; color: var(--text); font-size: 1.1rem; margin-bottom: 0.4rem; }
+  .note { margin: 1.1rem 0.1rem 0; font-size: 0.8rem; line-height: 1.5; color: #6b7280; }
+  .note code { color: #374151; }
+  .status { padding: 3rem 1rem; text-align: center; color: #6b7280; }
+  .status strong { display: block; color: #111827; font-size: 1.1rem; margin-bottom: 0.4rem; }
   @media (max-width: 600px) {
-    main { padding: 1rem 0.5rem 2rem; }
-    .subject { font-size: 1.2rem; }
-    .msg { border-radius: 10px; }
+    main { padding: 1rem 0.6rem 2rem; }
+    .subject { font-size: 1.3rem; }
   }
 </style>
 </head>
 <body>
-<div class="bar">
-  <div class="brand">Cindermail</div>
-  <div class="readonly">Read only</div>
-</div>
+<div class="bar"><a class="brand" href="https://cindermail.xyz" rel="noopener">Cindermail</a></div>
 <main>
   <div id="out" class="status">Decrypting…</div>
   <p class="note" id="footnote" hidden>
@@ -179,14 +151,9 @@ export function renderWebviewPage(): string {
     var subjectText = mail.subject || "(no subject)";
     document.title = subjectText + " - Cindermail";
 
-    var subjectRow = el("div", "subject-row");
-    subjectRow.appendChild(el("h1", "subject", subjectText));
-    subjectRow.appendChild(el("span", "chip", "Inbox"));
-    out.appendChild(subjectRow);
+    out.appendChild(el("h1", "subject", subjectText));
 
-    var msg = el("div", "msg");
-
-    var head = el("div", "msg-head");
+    var head = el("div", "head");
     var sender = mail.from || "unknown";
     var avatar = el("div", "avatar", sender.charAt(0));
     avatar.style.background = avatarColor(sender);
@@ -195,9 +162,9 @@ export function renderWebviewPage(): string {
     who.appendChild(el("div", "from", sender));
     who.appendChild(el("div", "to", "to " + (mail.to || "")));
     head.appendChild(who);
-    msg.appendChild(head);
+    out.appendChild(head);
 
-    var body = el("div", "msg-body");
+    var body = el("div", "sheet");
 
     if (mail.html) {
       // Scripts, forms and top-level navigation stay off, so nothing in the
@@ -238,8 +205,7 @@ export function renderWebviewPage(): string {
       body.appendChild(el("pre", "", mail.text || "(no readable content)"));
     }
 
-    msg.appendChild(body);
-    out.appendChild(msg);
+    out.appendChild(body);
     document.getElementById("footnote").hidden = false;
   }
 })();
