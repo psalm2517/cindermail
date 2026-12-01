@@ -42,7 +42,9 @@ export function createTelegramAdapter(botToken: string): MailAdapter {
     name: "telegram",
     async deliver(owner: OwnerRef, mail: ParsedMail): Promise<DeliveryResult> {
       try {
-        const header = `From: ${mail.from}\nTo: ${mail.to}\nSubject: ${mail.subject}\n`;
+        // Under the subject. Link previews are already off for every message.
+        const webviewLine = mail.webviewUrl ? `View full email: ${mail.webviewUrl}\n` : "";
+        const header = `From: ${mail.from}\nTo: ${mail.to}\nSubject: ${mail.subject}\n${webviewLine}`;
         const files: TelegramFile[] = [];
         const notes: string[] = [];
 
@@ -85,12 +87,6 @@ export function createTelegramAdapter(botToken: string): MailAdapter {
         }
         if (skipped > 0) {
           notes.push(`(${skipped} attachment${skipped === 1 ? "" : "s"} too large, discarded)`);
-        }
-
-        // First, so the cap below takes a discarded-attachment note before
-        // it takes the link.
-        if (mail.webviewUrl) {
-          notes.unshift(`View full email: ${mail.webviewUrl}`);
         }
 
         let content = `${header}\n${bodyText}`;

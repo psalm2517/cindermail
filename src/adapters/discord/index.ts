@@ -51,9 +51,15 @@ export function createDiscordAdapter(botToken: string): MailAdapter {
         // Sender and subject are attacker-controlled and go straight into a
         // markdown-rendered message, so they get the same escaping the body
         // does. mail.to is ours, generated from a fixed alphabet.
+        // Right under the subject, where it's seen without reading the body.
+        // The URL is ours (a fixed path plus two base64url tokens), so unlike
+        // everything else spliced into this message it needs no escaping. The
+        // angle brackets stop Discord unfurling it into an embed, same as
+        // the links htmlToText emits.
+        const webviewLine = mail.webviewUrl ? `[View full email](<${mail.webviewUrl}>)\n` : "";
         const header = `**From:** ${escapeMarkdown(mail.from)}\n**To:** ${mail.to}\n**Subject:** ${escapeMarkdown(
           mail.subject
-        )}\n`;
+        )}\n${webviewLine}`;
         const files: DiscordFile[] = [];
         const notes: string[] = [];
 
@@ -105,15 +111,6 @@ export function createDiscordAdapter(botToken: string): MailAdapter {
         }
         if (skipped > 0) {
           notes.push(`_(${skipped} attachment${skipped === 1 ? "" : "s"} over the size or count limit, discarded)_`);
-        }
-
-        // Unshifted rather than pushed: notes are appended before the
-        // message is capped, so the last line is the first to be truncated
-        // away, and this is the one worth keeping. The URL is ours (a fixed
-        // path plus two base64url tokens), so unlike everything else
-        // spliced into this message it needs no escaping.
-        if (mail.webviewUrl) {
-          notes.unshift(`[View full email](${mail.webviewUrl})`);
         }
 
         // Assemble and cap exactly once, with every note already included.
