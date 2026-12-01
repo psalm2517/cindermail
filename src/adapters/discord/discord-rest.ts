@@ -56,7 +56,13 @@ export async function sendMessage(
   // them: an "@everyone" in an email body still shows as text and pings
   // nobody. Belt and braces, since the bot delivers to DMs where a mention
   // wouldn't notify anyone anyway.
-  const base = { content: payload.content ?? "", allowed_mentions: { parse: [] as string[] } };
+  //
+  // flags 4 is SUPPRESS_EMBEDS: no link in a delivered message unfurls into a
+  // preview card, whatever its formatting. Wrapping a URL in <angle brackets>
+  // is supposed to do the same, but that is per link and easy to get wrong,
+  // while this is one switch for the whole message. Attachments are
+  // unaffected.
+  const base = { content: payload.content ?? "", allowed_mentions: { parse: [] as string[] }, flags: 4 };
 
   if (!payload.files || payload.files.length === 0) {
     await discordFetch(botToken, `/channels/${channelId}/messages`, {
