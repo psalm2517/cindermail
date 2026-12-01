@@ -17,15 +17,35 @@ export function renderWebviewPage(): string {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
-<meta name="color-scheme" content="light">
+<meta name="color-scheme" content="dark light">
 <title>Cindermail</title>
 <style>
+  /* Dark by default, matching the rest of Cindermail. The light values only
+     apply to a browser that asks for them. */
+  :root {
+    --page: #141210;
+    --text: #f1e6dc;
+    --muted: #a8917f;
+    --code: #d9c8ba;
+    --shadow: 0 1px 3px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.35);
+    --plain: #1f1b18;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --page: #f3f4f6;
+      --text: #111827;
+      --muted: #6b7280;
+      --code: #374151;
+      --shadow: 0 1px 3px rgba(17, 24, 39, 0.08), 0 4px 14px rgba(17, 24, 39, 0.05);
+      --plain: #ffffff;
+    }
+  }
   * { box-sizing: border-box; }
   body {
     margin: 0;
     min-height: 100vh;
-    background: #f3f4f6;
-    color: #111827;
+    background: var(--page);
+    color: var(--text);
     font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     -webkit-font-smoothing: antialiased;
   }
@@ -46,20 +66,21 @@ export function renderWebviewPage(): string {
   }
   .who { min-width: 0; line-height: 1.35; }
   .from { font-weight: 600; font-size: 0.97rem; overflow-wrap: anywhere; }
-  .to { font-size: 0.85rem; color: #6b7280; overflow-wrap: anywhere; }
+  .to { font-size: 0.85rem; color: var(--muted); overflow-wrap: anywhere; }
   .sheet {
     background: #fff; border-radius: 10px; overflow: hidden;
-    box-shadow: 0 1px 3px rgba(17, 24, 39, 0.08), 0 4px 14px rgba(17, 24, 39, 0.05);
+    box-shadow: var(--shadow);
   }
   iframe { display: block; width: 100%; border: 0; background: #fff; }
   pre {
     margin: 0; padding: 1.4rem; white-space: pre-wrap; overflow-wrap: anywhere;
-    font: 0.97rem/1.65 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #111827;
+    font: 0.97rem/1.65 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--text);
+    background: var(--plain);
   }
-  .note { margin: 1.1rem 0.1rem 0; font-size: 0.8rem; line-height: 1.5; color: #6b7280; }
-  .note code { color: #374151; }
-  .status { padding: 3rem 1rem; text-align: center; color: #6b7280; }
-  .status strong { display: block; color: #111827; font-size: 1.1rem; margin-bottom: 0.4rem; }
+  .note { margin: 1.1rem 0.1rem 0; font-size: 0.8rem; line-height: 1.5; color: var(--muted); }
+  .note code { color: var(--code); }
+  .status { padding: 3rem 1rem; text-align: center; color: var(--muted); }
+  .status strong { display: block; color: var(--text); font-size: 1.1rem; margin-bottom: 0.4rem; }
   @media (max-width: 600px) {
     main { padding: 1rem 0.6rem 2rem; }
     .subject { font-size: 1.3rem; }
